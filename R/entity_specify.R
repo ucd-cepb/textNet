@@ -171,6 +171,13 @@ entity_specify <- function(entity_names = NULL, entity_label = "CUSTOM", case_se
     }
   }
   
+  # spaCy's LOWER attribute compares against the lowercased token text, so a
+  # case-sensitive pattern must use ORTH (the verbatim text); otherwise any
+  # term containing a capital letter could never match.
+  token_attr <- function(text, case_sensitive_i) {
+    if(case_sensitive_i) list("ORTH" = text) else list("LOWER" = tolower(text))
+  }
+
   # Create patterns list using vectorized approach
   create_pattern <- function(entity_name, entity_label_i, case_sensitive_i, whole_word_only_i) {
     # Create basic pattern structure
@@ -182,12 +189,12 @@ entity_specify <- function(entity_names = NULL, entity_label = "CUSTOM", case_se
       if(length(tokens) == 1) {
         # Single token pattern
         pattern_obj <- list(
-          list("LOWER" = if(case_sensitive_i) entity_name else tolower(entity_name))
+          token_attr(entity_name, case_sensitive_i)
         )
       } else {
         # Multi-token pattern
         pattern_obj <- lapply(tokens, function(token) {
-          list("LOWER" = if(case_sensitive_i) token else tolower(token))
+          token_attr(token, case_sensitive_i)
         })
       }
     } else {

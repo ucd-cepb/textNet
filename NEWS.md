@@ -18,6 +18,8 @@
 
 ## Behavior changes
 
+* `entity_specify(case_sensitive = TRUE)` now writes patterns under spaCy's `ORTH` attribute. It used `LOWER`, which compares against the lowercased token, so a case-sensitive pattern with any capital letter could never match.
+
 * `textnet_extract()` now keeps nationalities and religious or political groups (`NORP`) by default: `keep_entities = c("ORG", "GPE", "PERSON", "NORP")`.
 
 * `textnet_extract()` matches unsourced verbs to their parent verb's sources by exact key. Previously a regular-expression match could also attach sources from other verbs in the same sentence whose IDs share a prefix (e.g., verb 3 picking up sources of verbs 30-39).
