@@ -181,13 +181,15 @@ entity_specify <- function(entity_names = NULL, entity_label = "CUSTOM", case_se
       
       if(length(tokens) == 1) {
         # Single token pattern
+        # ORTH matches exact casing; LOWER compares against the lowercased
+        # token, so it needs a lowercased value
         pattern_obj <- list(
-          list("LOWER" = if(case_sensitive_i) entity_name else tolower(entity_name))
+          if(case_sensitive_i) list("ORTH" = entity_name) else list("LOWER" = tolower(entity_name))
         )
       } else {
         # Multi-token pattern
         pattern_obj <- lapply(tokens, function(token) {
-          list("LOWER" = if(case_sensitive_i) token else tolower(token))
+          if(case_sensitive_i) list("ORTH" = token) else list("LOWER" = tolower(token))
         })
       }
     } else {
