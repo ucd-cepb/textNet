@@ -5,19 +5,18 @@
 \title{Build structural patterns for government organization names}
 \usage{
 build_structural_org_patterns(
-  label = "PATTERN",
+  label = "ORG",
   org_keywords = c("department", "bureau", "commission", "office", "board", "service",
     "agency", "authority", "administration", "council", "division", "district",
     "institute", "center"),
   max_preceding = 2L,
-  max_trailing = Inf
+  max_trailing = 4L,
+  exclude_leading = c("the", "a", "an")
 )
 }
 \arguments{
 \item{label}{A character string. The entity label assigned to all matched
-spans. Defaults to \code{"PATTERN"}. Use a distinct label (e.g. \code{"PATTERN"})
-so structural matches can be distinguished from exact dictionary matches
-produced by \code{\link[=entity_specify]{entity_specify()}}.}
+spans. Defaults to \code{"ORG"}.}
 
 \item{org_keywords}{A character vector of \strong{lowercase} organizational
 keywords used as anchors in patterns. Any token whose lowercase form
@@ -38,43 +37,53 @@ Defaults to \code{2L}, which covers the most common cases (one- and two-word
 geographic prefixes such as "California" or "San Bernardino County").}
 
 \item{max_trailing}{Controls how many consecutive title-case tokens may
-follow the organizational keyword phrase. Accepts the same values as
-\code{max_preceding}. Defaults to \code{Inf} (unlimited), greedily capturing
-multi-word suffixes such as "Board of Supervisors".}
+follow "of"/"for" in the first template. Accepts the same values as
+\code{max_preceding}. Defaults to \code{4L}, which covers names such as "Department
+of Toxic Substances Control" without running on into the next phrase.}
+
+\item{exclude_leading}{A character vector of lowercase words that may not
+be the first token of a match. Defaults to articles, which are not part
+of an organization's name ("The Department of ..."). Use \code{NULL} to allow
+any title-case word.}
 }
 \value{
-A list of three pattern dictionaries formatted for spaCy's
-EntityRuler, suitable for appending to the output of \code{\link[=entity_specify]{entity_specify()}}
-and passing to \code{\link[=parse_text]{parse_text()}} or \code{\link[=parse_text_trf]{parse_text_trf()}} via
-\code{entity_ruler_patterns}.
+A list of two pattern dictionaries formatted for spaCy, suitable
+for \code{\link[=parse_text_trf]{parse_text_trf()}}'s \code{structural_patterns} argument or for appending
+to the output of \code{\link[=entity_specify]{entity_specify()}}.
 }
 \description{
-Creates spaCy EntityRuler patterns that match the grammatical shape of
+Creates spaCy token patterns that match the grammatical shape of
 government organization names (e.g., "California Department of Fish &
 Wildlife") rather than enumerating exact strings. Designed to complement
 \code{\link[=entity_specify]{entity_specify()}}, which matches exact dictionary entries.
 
 Patterns anchor on a set of organizational keywords (e.g., "department",
-"bureau") and require title-case tokens on either side. Three pattern
-templates are generated:
+"bureau") followed by "of" or "for", with title-case tokens on either side.
+Two pattern templates are generated:
 \enumerate{
-\item \verb{\{title+\} ORG_WORD [of/for] \{title+\}} — plain multi-word suffix
-\item \verb{\{title+\} ORG_WORD [of/for] \{title\} and/& \{title\}} — coordinated suffix
-\item \verb{\{title+\} ORG_WORD of/for \{title\} \{title\} and/& \{title\}} — three-part
-coordinated suffix
+\item \verb{\{title+\} ORG_WORD of/for \{title+\}} — plain multi-word suffix
+\item \verb{\{title+\} ORG_WORD of/for \{title\} and/& \{title\}} — coordinated suffix
 }
 
-\code{max_preceding} and \code{max_trailing} control how many title-case tokens are
-consumed on each side of the org keyword, letting you trade recall for
-precision.
+Requiring "of"/"for" keeps precision high: without it, any run of
+title-case words next to a keyword ("Groundwater Sustainability Plan
+Advisory Board Meeting") would match. \code{max_preceding} and \code{max_trailing}
+control how many title-case tokens are consumed on each side of the org
+keyword, letting you trade recall for precision.
+
+Pass the result to \code{\link[=parse_text_trf]{parse_text_trf()}} via \code{structural_patterns}, where a
+match can join or relabel NER entities but never shorten one. Combined
+with \code{entity_ruler_patterns} (as \code{\link[=parse_text]{parse_text()}} requires), a fixed-shape
+match can instead override a longer, correct NER entity or an exact
+dictionary match of the same length.
 }
 \examples{
-# Default: up to 2 preceding, unlimited trailing
+# Default: up to 2 preceding, up to 4 trailing
 pats <- build_structural_org_patterns()
 length(pats)
 
-# Tighter matching: 2 preceding, at most 3 trailing
-pats2 <- build_structural_org_patterns(max_trailing = 3L)
+# Allow longer prefixes ("Tijuana River Valley Board of Directors")
+pats2 <- build_structural_org_patterns(max_preceding = 5L)
 
 # Custom org keywords
 pats3 <- build_structural_org_patterns(
@@ -83,10 +92,14 @@ pats3 <- build_structural_org_patterns(
   max_trailing  = 2L
 )
 
-# Combine with exact dictionary patterns from entity_specify()
+\dontrun{
+# Exact dictionary matches take precedence over structural matches
 dict_pats <- entity_specify(c("Friant Water Authority", "Madera County"),
-                            entity_label = "DICT")
-all_pats  <- c(dict_pats, build_structural_org_patterns())
+                            entity_label = "ORG")
+parse_text_trf(text_list = texts, parsed_filenames = files,
+               entity_ruler_patterns = dict_pats,
+               structural_patterns   = build_structural_org_patterns())
+}
 
 }
 \seealso{

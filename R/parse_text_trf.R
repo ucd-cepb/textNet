@@ -27,6 +27,7 @@
 #' @param entity_ruler_patterns A list of pattern dictionaries for spaCy's EntityRuler. Each pattern should be a named list with 'label' and 'pattern' elements. The 'pattern' can be a string for exact matches or a list of token attributes for complex patterns. If provided, these patterns will be added to spaCy's NLP pipeline. Use entity_specify() to create patterns from a dictionary.
 #' @param ruler_position A string controlling where EntityRuler is placed in the pipeline: "after" (default) places it after NER so custom patterns can override, "before" places it before NER so NER has final say.
 #' @param overwrite_ents A boolean. If TRUE (default), EntityRuler patterns override NER's entity assignments for overlapping spans. If FALSE, EntityRuler only fills gaps where NER found nothing.
+#' @param structural_patterns A list of shape-based patterns, typically from [build_structural_org_patterns()], in the same format as `entity_ruler_patterns`. Unlike EntityRuler patterns, these never shorten an entity: a match is added where NER found nothing, or replaces NER entities it fully contains (e.g., joining "United States" and "Department of Agriculture"), and is dropped if it would cut off part of an existing entity. They run right after NER, so with `ruler_position = "after"` exact `entity_ruler_patterns` matches still take precedence.
 #' @param batch_size Integer. Batch size for spaCy's nlp.pipe() processing. Default 50.
 #' @param progress logical; whether to show a progress bar during text preprocessing (default TRUE)
 #' @return A named list of data.frames of tokens, one per document, in the
@@ -41,6 +42,7 @@ parse_text_trf <- function(keep_hyph_together=FALSE, phrases_to_concatenate=NA,
                            concatenator="_", text_list, parsed_filenames,
                            overwrite=TRUE, test=FALSE, custom_entities = NULL, entity_ruler_patterns = NULL,
                            ruler_position = c("after", "before"), overwrite_ents = TRUE,
+                           structural_patterns = NULL,
                            batch_size = 50L, progress = TRUE){
 
   # Input validation
@@ -97,6 +99,19 @@ parse_text_trf <- function(keep_hyph_together=FALSE, phrases_to_concatenate=NA,
     }
   }
 
+  if(!is.null(structural_patterns)){
+    if(!is.list(structural_patterns)){
+      stop("structural_patterns must be a list.")
+    }
+    for(i in seq_along(structural_patterns)){
+      if(!is.list(structural_patterns[[i]]) ||
+         !all(c("label", "pattern") %in% names(structural_patterns[[i]])) ||
+         !is.list(structural_patterns[[i]]$pattern)){
+        stop("Each element in structural_patterns must be a list with 'label' and 'pattern' elements, where 'pattern' is a list of token attributes.")
+      }
+    }
+  }
+
   if(is.null(names(text_list)) | "" %in% names(text_list)){
     stop("text_list must be a named list")
   }
@@ -143,7 +158,8 @@ parse_text_trf <- function(keep_hyph_together=FALSE, phrases_to_concatenate=NA,
       model = "en_core_web_trf",
       entity_ruler_patterns = entity_ruler_patterns,
       ruler_position = ruler_position,
-      overwrite_ents = overwrite_ents
+      overwrite_ents = overwrite_ents,
+      structural_patterns = structural_patterns
     )
   }, error = function(e){
     if(grepl("Can't find model", e$message, ignore.case = TRUE) ||

@@ -12,8 +12,54 @@ import os
 import json
 import spacy
 import pandas as pd
+from spacy.language import Language
+from spacy.matcher import Matcher
+from spacy.tokens import Span
+from spacy.util import filter_spans
 from typing import List, Dict, Optional, Any
 from pathlib import Path
+
+
+@Language.factory("structural_org_ruler", default_config={"patterns": []})
+def make_structural_org_ruler(nlp, name: str, patterns: List[Dict]):
+    return StructuralOrgRuler(nlp, patterns)
+
+
+class StructuralOrgRuler:
+    """
+    Add entities from structural (shape-based) patterns without ever shortening
+    one the NER found.
+
+    A match is added where no entity exists, or replaces entities it fully
+    contains (joining "United States" + "Department of Agriculture", or
+    relabelling a GPE as ORG). A match that would cut off part of an existing
+    entity is dropped. A leading determiner on an existing entity does not
+    count as being cut off.
+    """
+
+    DETERMINERS = ("the", "a", "an")
+
+    def __init__(self, nlp, patterns: List[Dict]):
+        self.matcher = Matcher(nlp.vocab)
+        for p in patterns:
+            self.matcher.add(p["label"], [p["pattern"]])
+
+    def __call__(self, doc):
+        matches = [Span(doc, start, end, label=match_id)
+                   for match_id, start, end in self.matcher(doc)]
+        ents = list(doc.ents)
+        for cand in filter_spans(matches):
+            hit = [e for e in ents if e.start < cand.end and cand.start < e.end]
+            if all(cand.start <= self._core_start(e) and e.end <= cand.end
+                   for e in hit):
+                ents = [e for e in ents if e not in hit] + [cand]
+        doc.ents = sorted(ents, key=lambda e: e.start)
+        return doc
+
+    def _core_start(self, ent) -> int:
+        if len(ent) > 1 and ent[0].lower_ in self.DETERMINERS:
+            return ent.start + 1
+        return ent.start
 
 
 class SpacyParserTRF:
@@ -34,7 +80,8 @@ class SpacyParserTRF:
         self,
         entity_ruler_patterns: Optional[List[Dict]] = None,
         ruler_position: str = "after",
-        overwrite_ents: bool = True
+        overwrite_ents: bool = True,
+        structural_patterns: Optional[List[Dict]] = None
     ) -> None:
         """
         Load the spaCy model and configure pipeline.
@@ -43,6 +90,8 @@ class SpacyParserTRF:
             entity_ruler_patterns: List of pattern dicts with 'label' and 'pattern' keys
             ruler_position: "after" or "before" NER in pipeline
             overwrite_ents: Whether EntityRuler overrides NER assignments
+            structural_patterns: Pattern dicts for StructuralOrgRuler, which
+                runs right after NER and before an "after" EntityRuler
         """
         # Activate GPU before loading model — uses MPS on Apple Silicon, CUDA on NVIDIA
         gpu_activated = spacy.prefer_gpu()
@@ -56,6 +105,13 @@ class SpacyParserTRF:
         print(f"Loading spaCy model: {self.model_name}")
         self.nlp = spacy.load(self.model_name)
         print(f"Model loaded: {self.nlp.meta['name']}")
+
+        # Structural patterns go right after NER so that an EntityRuler placed
+        # "after" still runs later and its exact matches take precedence
+        if structural_patterns:
+            self.nlp.add_pipe("structural_org_ruler", after="ner",
+                              config={"patterns": structural_patterns})
+            print(f"StructuralOrgRuler configured: {len(structural_patterns)} patterns")
 
         # Configure EntityRuler if patterns provided
         if entity_ruler_patterns:
@@ -73,7 +129,7 @@ class SpacyParserTRF:
         config = {"overwrite_ents": overwrite_ents}
 
         if position == "after":
-            ruler = self.nlp.add_pipe("entity_ruler", after="ner", config=config)
+            ruler = self.nlp.add_pipe("entity_ruler", last=True, config=config)
         else:
             ruler = self.nlp.add_pipe("entity_ruler", before="ner", config=config)
 
@@ -189,7 +245,8 @@ def initialize(
     model: str = "en_core_web_trf",
     entity_ruler_patterns: Optional[List[Dict]] = None,
     ruler_position: str = "after",
-    overwrite_ents: bool = True
+    overwrite_ents: bool = True,
+    structural_patterns: Optional[List[Dict]] = None
 ) -> None:
     """
     Initialize the global parser instance.
@@ -205,7 +262,8 @@ def initialize(
     _parser.initialize(
         entity_ruler_patterns=entity_ruler_patterns,
         ruler_position=ruler_position,
-        overwrite_ents=overwrite_ents
+        overwrite_ents=overwrite_ents,
+        structural_patterns=structural_patterns
     )
 
 

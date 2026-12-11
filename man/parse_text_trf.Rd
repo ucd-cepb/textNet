@@ -16,6 +16,7 @@ parse_text_trf(
   entity_ruler_patterns = NULL,
   ruler_position = c("after", "before"),
   overwrite_ents = TRUE,
+  structural_patterns = NULL,
   batch_size = 50L,
   progress = TRUE
 )
@@ -43,6 +44,8 @@ The parsed data will be exported to these files (as .parquet files for efficienc
 \item{ruler_position}{A string controlling where EntityRuler is placed in the pipeline: "after" (default) places it after NER so custom patterns can override, "before" places it before NER so NER has final say.}
 
 \item{overwrite_ents}{A boolean. If TRUE (default), EntityRuler patterns override NER's entity assignments for overlapping spans. If FALSE, EntityRuler only fills gaps where NER found nothing.}
+
+\item{structural_patterns}{A list of shape-based patterns, typically from \code{\link[=build_structural_org_patterns]{build_structural_org_patterns()}}, in the same format as \code{entity_ruler_patterns}. Unlike EntityRuler patterns, these never shorten an entity: a match is added where NER found nothing, or replaces NER entities it fully contains (e.g., joining "United States" and "Department of Agriculture"), and is dropped if it would cut off part of an existing entity. They run right after NER, so with \code{ruler_position = "after"} exact \code{entity_ruler_patterns} matches still take precedence.}
 
 \item{batch_size}{Integer. Batch size for spaCy's nlp.pipe() processing. Default 50.}
 
