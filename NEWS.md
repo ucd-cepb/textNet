@@ -18,6 +18,9 @@
 
 ## Behavior changes
 
+* `extract_front_matter_acronyms()` no longer errors when the header/expansion blacklists remove every matched row; it returns an empty table.
+* `find_intext_acronyms()` no longer builds a matrix `name` column (a setDT warning, or a length error) when every parenthetical holds the same number (2 or more) of acronyms.
+
 * `entity_specify(case_sensitive = TRUE)` now writes patterns under spaCy's `ORTH` attribute. It used `LOWER`, which compares against the lowercased token, so a case-sensitive pattern with any capital letter could never match.
 
 * `textnet_extract()` now keeps nationalities and religious or political groups (`NORP`) by default: `keep_entities = c("ORG", "GPE", "PERSON", "NORP")`.
