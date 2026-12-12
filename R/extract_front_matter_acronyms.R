@@ -194,9 +194,13 @@ extract_front_matter_acronyms <- function(str, max_window_pages = 10L) {
   }
 
   # Units of measurement and mixed-case / map-symbol short forms.
+  # vapply, not mapply: mapply() on zero-length input returns list(), which
+  # breaks `&` when the blacklists above removed every row.
   keep <- !grepl(.unit_acronym_re, acronyms, perl = TRUE) &
     !grepl(.unit_expansion_re, expansions, perl = TRUE) &
-    mapply(.keep_short_form, acronyms, expansions, USE.NAMES = FALSE)
+    vapply(seq_along(acronyms),
+           function(i) .keep_short_form(acronyms[i], expansions[i]),
+           logical(1))
   acronyms <- acronyms[keep]; expansions <- expansions[keep]
   if (length(acronyms) == 0L) return(empty)
 

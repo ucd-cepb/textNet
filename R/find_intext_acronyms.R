@@ -54,13 +54,16 @@ find_intext_acronyms <- function(str){
   paren_splits$acr1 <- stri_match_last(str = paren_splits5[,1], regex ="\\b[A-Z]+\\b")
   paren_splits$acr2 <- stri_match_all(str = paren_splits5[,2], regex ="\\b[A-Z]+\\b")
   paren_splits$abb1 <- str_remove_all(paren_splits5[,1],"[^A-Z]")
-  paren_splits$abb1 <- sapply(1:length(paren_splits$acr2), 
+  # lapply (not sapply) below: when every parenthetical yields the same
+  # number (>1) of acronyms, sapply simplifies to a matrix that unlist()
+  # leaves intact, producing a matrix column in setDT().
+  paren_splits$abb1 <- lapply(1:length(paren_splits$acr2), 
                                   function(s) sapply(1:length(paren_splits$acr2[[s]]), function (m){
                                     stri_match_last(str=paren_splits$abb1[s], 
                                         regex = paren_splits$acr2[[s]][m])
                                   }))
   sp_lower <- "[\\s|a-z]+"
-  paren_splits$name1 <- sapply(1:length(paren_splits$acr2), 
+  paren_splits$name1 <- lapply(1:length(paren_splits$acr2), 
                                function(s) sapply(1:length(paren_splits$acr2[[s]]), function (m){
                                  stri_match_last(str=paren_splits5[s,1], regex = paste0(paste0(stringr::str_split(paren_splits$acr2[[s]][m],pattern="")[[1]],collapse=sp_lower),"[a-z]+"))
                                }))
@@ -73,7 +76,7 @@ find_intext_acronyms <- function(str){
   paren_splits$acr1 <- as.vector(paren_splits$acr1)
 
   paren_splits$acr2 <- unlist(paren_splits$acr2)
-  paren_splits$name1 <- unlist(paren_splits$name1)
+  paren_splits$name1 <- as.vector(unlist(paren_splits$name1))
   
   acronym_matches <- setDT(list("name" = paren_splits$name2,"acronym" = paren_splits$acr1))
   acronym_matches2 <- setDT(list("name" = paren_splits$name1, "acronym" = paren_splits$acr2))
